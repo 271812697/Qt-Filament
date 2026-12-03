@@ -1,6 +1,8 @@
 #include "resource/DarkStyle.h"
+#include "core/FilamentApp.h"
 #include "core/log.h"
 #include <QApplication>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <editor/editor.h>
 
@@ -17,6 +19,13 @@ int main(int argc, char* argv[])
 	CORE_INFO("Init Geometry Types");
 	
 	QApplication::setFont(font);
+	if (argc > 1) {
+		const QString scenePath = QString::fromLocal8Bit(argv[1]);
+		if (QFileInfo::exists(scenePath)) {
+			CORE_INFO("pending scene: {}", scenePath.toLocal8Bit().constData());
+			MOON::FilamentApp::instance().loadScene(scenePath);
+		}
+	}
 	MOON::Editor editor;
 	editor.setWindowTitle("Qt-Filament Material Preview");
 	editor.resize(1920, 1080);

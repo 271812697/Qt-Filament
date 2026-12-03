@@ -57,6 +57,9 @@ namespace MOON {
 				&& static_cast<bool>(mEntity);
 		}
 
+		bool isMeshVisible() const { return mMeshVisible; }
+		void setMeshVisible(bool visible);
+
 		filament::MaterialInstance* materialInstance() const {
 			return mMaterialInstance;
 		}
@@ -186,6 +189,7 @@ namespace MOON {
 		float mIblIntensity = 20000.0f;
 		float mIblRotationDegrees = 0.0f;
 		bool mEnvironmentVisible = false;
+		bool mMeshVisible = true;
 	};
 
 } // namespace MOON

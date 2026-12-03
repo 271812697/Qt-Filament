@@ -581,9 +581,14 @@ bool FilamentApp::initialize(QOpenGLWidget* hostWidget, filament::backend::Platf
     engineConfig.stereoscopicEyeCount = 2;
     engineConfig.stereoscopicType = filament::Engine::StereoscopicType::NONE;
     // 网格数量很大（数万个 Renderable/材质实例），默认 4MB 的
-    // 后端句柄池会被撑爆并退回系统堆，这里调大到 64MB
+    // 后端句柄池会被撑爆并退回系统堆，这里调大。
     engineConfig.driverHandleArenaSizeMB = 256;
-	engineConfig.commandBufferSizeMB = 24;
+    engineConfig.commandBufferSizeMB = 64;
+    // boat.bin 有 2.3 万个 renderable；默认 3MB 的 render-pass arena
+    // 和较小的 per-frame command buffer 会被直接撑爆。
+    engineConfig.perRenderPassArenaSizeMB = 64;
+    engineConfig.perFrameCommandsSizeMB = 32;
+    engineConfig.minCommandBufferSizeMB = 16;
 	mEngine = filament::Engine::Builder()
         .backend(filament::Engine::Backend::OPENGL)
         .featureLevel(filament::backend::FeatureLevel::FEATURE_LEVEL_3)
@@ -634,6 +639,27 @@ bool FilamentApp::initialize(QOpenGLWidget* hostWidget, filament::backend::Platf
         (uint32_t)std::max(1, (int)std::lround(hostWidget->height() * dpr));
     mView->setViewport({ 0, 0, renderWidth, renderHeight });
 
+    // 场景网格（boat.bin 等 SaveDomains）使用独立的 lit 材质，
+    // 与材质预览球解耦，避免切换预览材质影响性能测试。
+    const MaterialAsset* sceneAsset = nullptr;
+    for (const MaterialAsset& asset : MaterialAssets()) {
+        if (QString::fromLatin1(asset.id) == QStringLiteral("lit_opaque")) {
+            sceneAsset = &asset;
+            break;
+        }
+    }
+    if (!sceneAsset && !MaterialAssets().empty()) {
+        sceneAsset = &MaterialAssets().front();
+    }
+    if (sceneAsset) {
+        mMaterial = filament::Material::Builder()
+            .package(sceneAsset->data, sceneAsset->size)
+            .build(*mEngine);
+        if (!mMaterial) {
+            CORE_ERROR("[Scene] 场景材质创建失败: {}", sceneAsset->id);
+        }
+    }
+
     // 场景内容：预览网格 + 默认 PBR 材质 + studio IBL + 方向光
     mPreview = new MaterialPreview();
     // 引擎就绪前用户可能已经选了 Ball/Cube/Plane 或材质；先记住，initialize 时直接使用。
@@ -657,6 +683,11 @@ bool FilamentApp::initialize(QOpenGLWidget* hostWidget, filament::backend::Platf
     const bool ready = isReady() && mPreview->isReady();
     if (ready) {
         emit engineInitialized();
+        if (!mPendingFilePath.isEmpty()) {
+            const QString pending = mPendingFilePath;
+            mPendingFilePath.clear();
+            loadScene(pending);
+        }
     }
     return ready;
 }
@@ -895,27 +926,68 @@ void FilamentApp::resetPreviewCamera() {
 // 场景网格加载 / 卸载
 // ----------------------------------------------------------------------------
 bool FilamentApp::loadScene(const QString& filePath) {
-    // 当前应用已切换为材质预览模式：场景由 MaterialPreview 独占，
-    // 不再接受 SaveDomains 网格。
-    CORE_WARN("[Scene] 材质预览模式不加载网格文件: {}", filePath.toLocal8Bit().constData());
-    return false;
+    if (filePath.isEmpty()) {
+        return false;
+    }
+    if (!mEngine || !mScene || !mMaterial) {
+        // 引擎还没就绪：先记住路径，initialize() 完成后自动加载。
+        mPendingFilePath = filePath;
+        return false;
+    }
+
+    CORE_INFO("[Mesh] 开始加载 domain 文件: {}",
+        filePath.toLocal8Bit().constData());
+    const size_t startIndex = g_domainEntities.size();
+    const bool ok = LoadAndAddDomainMeshes(
+        mEngine, mScene, mMaterial,
+        filePath.toLocal8Bit().constData());
+    if (!ok) {
+        CORE_ERROR("[Mesh] 加载失败: {}", filePath.toLocal8Bit().constData());
+        return false;
+    }
+
+    mLastLoadedEntityStart = startIndex;
+    if (mPreview) {
+        mPreview->setMeshVisible(false);   // 性能测试时只保留导入的场景
+    }
+    fitCameraToScene();
+    emit sceneLoaded(filePath);
+    return true;
 }
 
 void FilamentApp::clearScene() {
-    // 材质球是固定场景内容，clearScene 不再移除它。
+    if (!mEngine || !mScene) {
+        return;
+    }
+    RemoveAllDomainMeshes(mEngine, mScene);
+    mLastLoadedEntityStart = 0;
     setSelectedEntity(-1);
+    if (mPreview) {
+        mPreview->setMeshVisible(true);
+    }
+    resetPreviewCamera();
+    emit sceneCleared();
 }
 
 bool FilamentApp::hasSceneContent() const {
-    return mPreview != nullptr && mPreview->isReady();
+    return !g_domainEntities.empty()
+        || (mPreview != nullptr && mPreview->isReady());
 }
 
 size_t FilamentApp::renderableCount() const {
-    return (mPreview && mPreview->isReady()) ? 1u : 0u;
+    size_t count = g_domainEntities.size();
+    if (mPreview && mPreview->isReady() && mPreview->isMeshVisible()) {
+        ++count;
+    }
+    return count;
 }
 
 uint64_t FilamentApp::triangleCount() const {
-    return mPreview ? mPreview->triangleCount() : 0u;
+    uint64_t count = g_totalTriangles;
+    if (mPreview && mPreview->isReady() && mPreview->isMeshVisible()) {
+        count += mPreview->triangleCount();
+    }
+    return count;
 }
 
 size_t FilamentApp::entityCount() const {
@@ -1068,7 +1140,8 @@ void FilamentApp::lookFromDirection(
 
     filament::math::float3 center{ 0.0f, 0.0f, 0.0f };
     float radius = 1.0f;
-    if (!mPreview || !mPreview->isReady()) {
+    // 有导入的 domain 场景时，以场景实体包围盒为准；否则用预览球。
+    if (!g_domainEntities.empty() || !mPreview || !mPreview->isReady()) {
         if (!ComputeSceneBounds(mEngine, center, radius)) return;
     }
 

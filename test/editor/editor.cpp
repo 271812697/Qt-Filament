@@ -2,8 +2,13 @@
 #include <qboxlayout.h>
 #include <QtWidgets/QApplication>
 #include <QAction>
+#include <QApplication>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QMenuBar>
 #include <QKeySequence>
+#include <QStatusBar>
 #include <QtWidgets/QDockWidget>
 #include "editor.h"
 #include "View/viewerwidget.h"
@@ -62,6 +67,40 @@ namespace MOON {
 		}
 		void connectSignals() {
 		}
+		void buildFileMenu() {
+			auto* openScene = new QAction(QStringLiteral("&Open Scene..."), self);
+			openScene->setShortcut(QKeySequence::Open);
+			openScene->setStatusTip("Load a SaveDomains .bin mesh for performance testing");
+			connect(openScene, &QAction::triggered, self, [this]() {
+				const QString path = QFileDialog::getOpenFileName(
+					self, QStringLiteral("Open Domain Mesh"),
+					QDir::homePath(),
+					QStringLiteral("Domain Mesh (*.bin);;All Files (*.*)"));
+				if (path.isEmpty()) {
+					return;
+				}
+				QApplication::setOverrideCursor(Qt::WaitCursor);
+				self->statusBar()->showMessage(
+					QStringLiteral("Loading %1 ...").arg(QFileInfo(path).fileName()));
+				QApplication::processEvents();
+				const bool ok = FilamentApp::instance().loadScene(path);
+				QApplication::restoreOverrideCursor();
+				self->statusBar()->showMessage(
+					ok ? QStringLiteral("Loaded %1").arg(QFileInfo(path).fileName())
+					   : QStringLiteral("Failed to load %1").arg(QFileInfo(path).fileName()),
+					5000);
+			});
+
+			auto* clearScene = new QAction(QStringLiteral("&Clear Scene"), self);
+			clearScene->setStatusTip("Remove imported domains and restore the material sphere");
+			connect(clearScene, &QAction::triggered, self, []() {
+				FilamentApp::instance().clearScene();
+			});
+
+			menu_File->addAction(openScene);
+			menu_File->addSeparator();
+			menu_File->addAction(clearScene);
+		}
 		void buildMaterialMenu() {
 			auto* resetMaterial = new QAction(QStringLiteral("&Reset Material"), self);
 			resetMaterial->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
@@ -108,12 +147,15 @@ namespace MOON {
 			mMenubar->setObjectName(QString::fromUtf8("menubar"));
 
 			self->setMenuBar(mMenubar);
+			menu_File = new QMenu(mMenubar);
 			menu_Material = new QMenu(mMenubar);
 			menu_Display = new QMenu(mMenubar);
 			menu_View = new QMenu(mMenubar);
+			mMenubar->addAction(menu_File->menuAction());
 			mMenubar->addAction(menu_Material->menuAction());
 			mMenubar->addAction(menu_Display->menuAction());
 			mMenubar->addAction(menu_View->menuAction());
+			buildFileMenu();
 			buildMaterialMenu();
 			buildDisplayMenu();
 			buildViewMenu();
@@ -123,6 +165,7 @@ namespace MOON {
 		}
 		void retranslateUi() {
 			self->setWindowTitle(QCoreApplication::translate("Editor", "Material Preview", nullptr));
+			menu_File->setTitle("&File");
 			menu_Material->setTitle("&Material");
 			menu_Display->setTitle("&Display");
 			menu_View->setTitle("&View");
@@ -131,6 +174,7 @@ namespace MOON {
 		Editor* self = nullptr;
 		MulViewPanel* middlePanel = nullptr;
 		QMenuBar* mMenubar;
+		QMenu* menu_File;
 		QMenu* menu_Material;
 		QMenu* menu_Display;
 		QMenu* menu_View;

@@ -1187,6 +1187,9 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 			.build(*mEngine, mEntity);
 
 		mScene->addEntity(mEntity);
+		if (!mMeshVisible) {
+			mScene->remove(mEntity);
+		}
 		return true;
 	}
 
@@ -1552,6 +1555,19 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 			mIblRotationDegrees += 360.0f;
 		}
 		updateIndirectLight();
+	}
+
+	void MaterialPreview::setMeshVisible(bool visible) {
+		mMeshVisible = visible;
+		if (!mScene || !mEntity) {
+			return;
+		}
+		if (visible) {
+			mScene->addEntity(mEntity);
+		}
+		else {
+			mScene->remove(mEntity);
+		}
 	}
 
 	void MaterialPreview::setEnvironmentVisible(bool visible) {
