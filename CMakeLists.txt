@@ -5,6 +5,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui OpenGL Svg)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
+
 if (WIN32)
     # Link statically against c/c++ lib to avoid missing redistriburable such as
     # "VCRUNTIME140.dll not found. Try reinstalling the app.", but give users
@@ -78,6 +79,22 @@ if (WIN32)
         endif()
     endif()
 endif()
+
+# Tracy profiler client. Filament's backend target links this as well, so the
+# instrumentation inside filament/backend can emit zones into the same client.
+set(TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/test/third_party/tracy")
+if(NOT TARGET tracy)
+    add_library(tracy STATIC "${TRACY_DIR}/TracyClient.cpp")
+    target_include_directories(tracy PUBLIC "${TRACY_DIR}")
+    target_compile_definitions(tracy PUBLIC
+        TRACY_ENABLE
+        TRACY_ON_DEMAND
+        TRACY_MEMORY_ENABLE)
+    if(WIN32)
+        target_link_libraries(tracy PUBLIC dbghelp ws2_32)
+    endif()
+endif()
+
 add_subdirectory(filament)
 add_subdirectory(Extern)
 add_subdirectory(test)

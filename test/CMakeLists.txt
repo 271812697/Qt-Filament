@@ -38,20 +38,7 @@ target_include_directories(${TARGET_NAME} PUBLIC $<BUILD_INTERFACE: ${Extern_DIR
 target_compile_definitions(${TARGET_NAME} PRIVATE
     QT_FILAMENT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-# Tracy profiler client. TRACY_ON_DEMAND only starts capturing when the
-# Tracy profiler connects, so normal runs keep the instrumentation overhead low.
-set(TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tracy")
-if(NOT TARGET tracy)
-    add_library(tracy STATIC "${TRACY_DIR}/TracyClient.cpp")
-    target_include_directories(tracy PUBLIC "${TRACY_DIR}")
-    target_compile_definitions(tracy PUBLIC
-        TRACY_ENABLE
-        TRACY_ON_DEMAND
-        TRACY_MEMORY_ENABLE)
-    if(WIN32)
-        target_link_libraries(tracy PUBLIC dbghelp ws2_32)
-    endif()
-endif()
+# Tracy profiler client is defined at the top level so filament/backend can link it.
 target_link_libraries(${TARGET_NAME} PUBLIC tracy)
 set_property(TARGET ${TARGET_NAME} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 set_target_properties(${TARGET_NAME} PROPERTIES CXX_STANDARD 20)
