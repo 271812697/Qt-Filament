@@ -13,6 +13,8 @@
 #include "PlatformGlfwGL.h"
 #include <camutils/Manipulator.h>
 
+#include <tracy/Tracy.hpp>
+
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QResizeEvent>
@@ -52,6 +54,7 @@ namespace MOON {
 	}
 
 	void ViewerWidget::initializeGL() {
+		ZoneScopedN("ViewerWidget::initializeGL");
 		QOpenGLWidget::initializeGL();
 		bool flag = initializeOpenGLFunctions();
 		Q_UNUSED(flag);
@@ -76,6 +79,7 @@ namespace MOON {
 	}
 
 	void ViewerWidget::createEngineAndSetup() {
+		ZoneScopedN("ViewerWidget::createEngineAndSetup");
 		// 引擎创建与预览场景初始化全部在 FilamentApp 内部完成，
 		// ViewerWidget 只提供 GL 上下文宿主与自定义 Platform。
 		if (!FilamentApp::instance().initialize(this, mPlatform)) {
@@ -85,6 +89,7 @@ namespace MOON {
 	}
 
 	void animate(double now, double deltaTime) {
+		ZoneScopedN("animate(camera)");
 		Q_UNUSED(now);
 		FilamentApp& app = FilamentApp::instance();
 		if (!app.isReady()) {
@@ -113,6 +118,9 @@ namespace MOON {
 			return;
 		}
 
+		FrameMarkStart("Render");
+		ZoneScopedN("ViewerWidget::paintGL");
+
 		const double now = mElapsed.elapsed() / 1000.0;
 		const double delta = mLastFrameTime < 0.0 ? 0.0 : now - mLastFrameTime;
 		mLastFrameTime = now;
@@ -128,22 +136,39 @@ namespace MOON {
 					.arg(fps, 0, 'f', 1)
 					.arg(static_cast<qulonglong>(app.renderableCount()))
 					.arg(static_cast<qulonglong>(app.triangleCount())));
+				TracyPlot("FPS", (float)fps);
+				TracyPlot("DrawCalls", (int64_t)app.renderableCount());
+				TracyPlot("Triangles", (int64_t)app.triangleCount());
 				frameCount = 0;
 				lastFpsTime = now;
 			}
 		}
 
-		animate(now, delta);
+		{
+			ZoneScopedN("animate");
+			animate(now, delta);
+		}
+
 		bool submitted = false;
-		if (renderer->beginFrame(app.swapChain())) {
-			renderer->render(view);
-			renderer->endFrame();
-			submitted = true;
+		{
+			ZoneScopedN("Renderer::beginFrame");
+			submitted = renderer->beginFrame(app.swapChain());
+		}
+		if (submitted) {
+			{
+				ZoneScopedN("Renderer::render");
+				renderer->render(view);
+			}
+			{
+				ZoneScopedN("Renderer::endFrame");
+				renderer->endFrame();
+			}
 		}
 
 		// 多线程后端：命令由驱动线程异步执行，GUI 线程不再 execute。
 		// 渲染结果在驱动线程 commit() 时拷入环形纹理，这里把上一帧 blit 到 Qt FBO。
 		auto present = [&](int slot) {
+			ZoneScopedN("present blit");
 			if (!mPlatform || !mBlitFbo) return;
 			const GLuint tex = mPlatform->getTextureId((uint32_t)slot);
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, mBlitFbo);
@@ -161,8 +186,11 @@ namespace MOON {
 		if (submitted) {
 			mSubmittedFrames++;
 			if (mSubmittedFrames >= 2 && mPlatform) {
-				// 等待驱动线程完成上一帧的 commit（有 1 帧延迟，等待时间很短）
-				mPlatform->waitFrameCompleted(mSubmittedFrames - 1);
+				{
+					ZoneScopedN("waitFrameCompleted");
+					// 等待驱动线程完成上一帧的 commit（有 1 帧延迟，等待时间很短）
+					mPlatform->waitFrameCompleted(mSubmittedFrames - 1);
+				}
 				const int slot = (int)((mSubmittedFrames - 2) % 3); // RING_COUNT = 3
 				present(slot);
 			}
@@ -171,6 +199,8 @@ namespace MOON {
 			// beginFrame 返回 false（跳帧）时重复呈现上一帧，避免黑屏/闪烁
 			present(mLastBlitSlot);
 		}
+
+		FrameMarkEnd("Render");
 	}
 
 	bool ViewerWidget::event(QEvent* evt) {

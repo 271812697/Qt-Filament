@@ -18,6 +18,7 @@
 #include <filament/VertexBuffer.h>
 
 #include <backend/DriverEnums.h>
+#include <tracy/Tracy.hpp>
 
 #include <filament-iblprefilter/IBLPrefilterContext.h>
 #include <imageio/ImageDecoder.h>
@@ -832,6 +833,7 @@ namespace MOON {
 }
 
 bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scene) {
+		ZoneScopedN("MaterialPreview::initialize");
 		if (!engine || !scene) {
 			return false;
 		}
@@ -892,6 +894,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 	} // namespace
 
 	bool MaterialPreview::createMaterial() {
+		ZoneScopedN("MaterialPreview::createMaterial");
 		const auto& assets = MaterialAssets();
 		if (mMaterialIndex < 0 || mMaterialIndex >= static_cast<int>(assets.size())) {
 			mMaterialIndex = DefaultMaterialIndex();
@@ -923,6 +926,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 	}
 
 	bool MaterialPreview::setMaterialIndex(int index) {
+		ZoneScopedN("MaterialPreview::setMaterialIndex");
 		const auto& assets = MaterialAssets();
 		if (index < 0 || index >= static_cast<int>(assets.size())) {
 			return false;
@@ -996,6 +1000,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 	}
 
 	bool MaterialPreview::rebuildMesh(PreviewMesh type) {
+		ZoneScopedN("MaterialPreview::rebuildMesh");
 		if (!mEngine || !mScene || !mMaterialInstance) {
 			return false;
 		}
@@ -1104,6 +1109,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 		const std::vector<filament::math::float3>& normals,
 		const std::vector<filament::math::float2>& uvs,
 		const std::vector<uint32_t>& indices) {
+		ZoneScopedN("MaterialPreview::createRenderable");
 		using namespace filament::math;
 
 		if (positions.empty() || positions.size() != normals.size()
@@ -1222,6 +1228,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 	}
 
 	void MaterialPreview::createEnvironment() {
+		ZoneScopedN("MaterialPreview::createEnvironment");
 		const QString path = environmentPath();
 		std::vector<float> pixels;
 		bool loaded = false;
@@ -1338,6 +1345,7 @@ bool MaterialPreview::initialize(filament::Engine* engine, filament::Scene* scen
 	}
 
 	void MaterialPreview::applyMaterial() {
+		ZoneScopedN("MaterialPreview::applyMaterial");
 		if (!mMaterialInstance || !mMaterial) {
 			return;
 		}

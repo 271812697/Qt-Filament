@@ -26,6 +26,8 @@
 #include <filament/View.h>
 #include <filament/Viewport.h>
 #include <utils/EntityManager.h>
+
+#include <tracy/Tracy.hpp>
 #include <camutils/Manipulator.h>
 
 #include <algorithm>
@@ -190,6 +192,7 @@ namespace {
 
 	static bool LoadDomainsFromFile(const std::string& path, std::vector<LoadedDomain>& out)
 	{
+		ZoneScopedN("LoadDomainsFromFile");
 		std::ifstream in(path, std::ios::binary);
 		if (!in.is_open()) return false;
 
@@ -259,6 +262,7 @@ namespace {
 	static bool MergeDomains(const std::vector<LoadedDomain>& domains,
 		size_t begin, size_t end, UploadedMesh& out)
 	{
+		ZoneScopedN("MergeDomains");
 		uint64_t totalPoints = 0, totalTris = 0;
 		for (size_t i = begin; i < end; i++) {
 			const auto& d = domains[i];
@@ -321,6 +325,7 @@ namespace {
 	// 注意：调用前需确保旧网格的 buffer 上传命令已执行完毕（新帧已提交过）。
 	static void RemoveAllDomainMeshes(filament::Engine* engine, filament::Scene* scene)
 	{
+		ZoneScopedN("RemoveAllDomainMeshes");
 		if (!engine) return;
 
 		if (scene) {
@@ -367,6 +372,7 @@ namespace {
 		const filament::math::float3& batchMin, const filament::math::float3& batchMax,
 		float fitScale)
 	{
+		ZoneScopedN("AddDomainMeshesToScene");
 		const size_t meshCount = g_domainMeshes.size();
 		if (beginIndex >= meshCount) return;
 
@@ -502,6 +508,7 @@ namespace {
 	static bool ComputeSceneBounds(filament::Engine* engine,
 		filament::math::float3& centerOut, float& radiusOut)
 	{
+		ZoneScopedN("ComputeSceneBounds");
 		if (!engine) return false;
 		filament::math::float3 minB{ std::numeric_limits<float>::max() };
 		filament::math::float3 maxB{ -std::numeric_limits<float>::max() };
@@ -554,6 +561,7 @@ FilamentApp::FilamentApp(QObject* parent)
 // 引擎 / 场景初始化
 // ----------------------------------------------------------------------------
 bool FilamentApp::initialize(QOpenGLWidget* hostWidget, filament::backend::Platform* platform) {
+    ZoneScopedN("FilamentApp::initialize");
     if (mEngine) return true;
     if (!hostWidget || !platform) return false;
 
@@ -914,6 +922,7 @@ void FilamentApp::resetPreviewCamera() {
 // 场景网格加载 / 卸载
 // ----------------------------------------------------------------------------
 bool FilamentApp::loadScene(const QString& filePath) {
+    ZoneScopedN("FilamentApp::loadScene");
     if (filePath.isEmpty()) {
         return false;
     }
@@ -942,6 +951,7 @@ bool FilamentApp::loadScene(const QString& filePath) {
 }
 
 void FilamentApp::clearScene() {
+    ZoneScopedN("FilamentApp::clearScene");
     if (!mEngine || !mScene) {
         return;
     }
@@ -1104,6 +1114,7 @@ void FilamentApp::setOrbitCenter(float worldX, float worldY, float worldZ) {
 }
 
 void FilamentApp::fitCameraToScene() {
+    ZoneScopedN("FilamentApp::fitCameraToScene");
     if (!mEngine || !mCameraManipulator || !mView) return;
 
     // 保持当前视角方向，只把相机放到能框住场景的距离
@@ -1122,6 +1133,7 @@ void FilamentApp::fitCameraToScene() {
 void FilamentApp::lookFromDirection(
     float fromX, float fromY, float fromZ,
     float upX, float upY, float upZ) {
+    ZoneScopedN("FilamentApp::lookFromDirection");
     if (!mEngine || !mCameraManipulator || !mView) return;
 
     filament::math::float3 center{ 0.0f, 0.0f, 0.0f };
@@ -1188,6 +1200,7 @@ void FilamentApp::setColorGradingEnabled(bool enabled) {
 }
 
 void FilamentApp::updateCameraProjection() {
+    ZoneScopedN("FilamentApp::updateCameraProjection");
     if (!mCamera || !mView) return;
 
     const filament::Viewport viewport = mView->getViewport();

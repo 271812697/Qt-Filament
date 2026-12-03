@@ -4,6 +4,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 file(GLOB_RECURSE ${TARGET_NAME}_HEAD ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
 file(GLOB_RECURSE ${TARGET_NAME}_SRC ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+# Vendored Tracy is built as its own target; don't compile its .cpp into the app.
+list(FILTER ${TARGET_NAME}_HEAD EXCLUDE REGEX "/third_party/")
+list(FILTER ${TARGET_NAME}_SRC EXCLUDE REGEX "/third_party/")
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${${TARGET_NAME}_HEAD} ${${TARGET_NAME}_SRC})
 qt5_add_resources(RESOURCES ./resource/resource.qrc)
 add_executable(${TARGET_NAME} ${${TARGET_NAME}_HEAD} ${${TARGET_NAME}_SRC} ${RESOURCES})
@@ -34,6 +37,22 @@ target_include_directories(${TARGET_NAME} PUBLIC $<BUILD_INTERFACE: ${Extern_DIR
 # 材质预览的 IBL 直接读取仓库里的 studio HDR，避免依赖启动时的工作目录
 target_compile_definitions(${TARGET_NAME} PRIVATE
     QT_FILAMENT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
+# Tracy profiler client. TRACY_ON_DEMAND only starts capturing when the
+# Tracy profiler connects, so normal runs keep the instrumentation overhead low.
+set(TRACY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/tracy")
+if(NOT TARGET tracy)
+    add_library(tracy STATIC "${TRACY_DIR}/TracyClient.cpp")
+    target_include_directories(tracy PUBLIC "${TRACY_DIR}")
+    target_compile_definitions(tracy PUBLIC
+        TRACY_ENABLE
+        TRACY_ON_DEMAND
+        TRACY_MEMORY_ENABLE)
+    if(WIN32)
+        target_link_libraries(tracy PUBLIC dbghelp ws2_32)
+    endif()
+endif()
+target_link_libraries(${TARGET_NAME} PUBLIC tracy)
 set_property(TARGET ${TARGET_NAME} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 set_target_properties(${TARGET_NAME} PROPERTIES CXX_STANDARD 20)
 
