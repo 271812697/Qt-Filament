@@ -20,6 +20,8 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+
+#include <algorithm>
 #include <cmath>
 
 namespace MOON {
@@ -115,28 +117,17 @@ namespace MOON {
 		const double delta = mLastFrameTime < 0.0 ? 0.0 : now - mLastFrameTime;
 		mLastFrameTime = now;
 
-		// 每秒打印一次帧率与 draw call 规模（性能观察用）
+		// 每秒更新一次状态栏性能数据，不写日志。
 		if (app.hasSceneContent()) {
 			static int frameCount = 0;
 			static double lastFpsTime = 0.0;
 			frameCount++;
 			if (now - lastFpsTime >= 1.0) {
-				CORE_INFO("[FPS] {} fps, renderables(draw calls)={}, triangles={}",
-					frameCount / (now - lastFpsTime),
-					app.renderableCount(), app.triangleCount());
-
-				auto history = renderer->getFrameInfoHistory(1);
-				if (!history.empty()) {
-					const auto& fi = history[0];
-					const int64_t frontendUs = (fi.endFrame - fi.beginFrame) / 1000;
-					const int64_t backendUs =
-						(fi.backendEndFrame - fi.backendBeginFrame) / 1000;
-					const int64_t gpuUs =
-						(fi.gpuFrameDuration > 0 ? fi.gpuFrameDuration
-							: fi.denoisedGpuFrameDuration) / 1000;
-					CORE_INFO("  [Frame] frontend(cpu)={}us backend(cpu)={}us gpu={}us",
-						frontendUs, backendUs, gpuUs);
-				}
+				const double fps = frameCount / std::max(1.0e-6, now - lastFpsTime);
+				emit performanceChanged(QStringLiteral("%1 FPS   %2 draw calls   %3 tris")
+					.arg(fps, 0, 'f', 1)
+					.arg(static_cast<qulonglong>(app.renderableCount()))
+					.arg(static_cast<qulonglong>(app.triangleCount())));
 				frameCount = 0;
 				lastFpsTime = now;
 			}

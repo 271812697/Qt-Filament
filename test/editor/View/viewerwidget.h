@@ -35,6 +35,10 @@ namespace MOON {
 		void keyReleaseEvent(QKeyEvent* event) override;
 		void showImGui();
 
+	signals:
+		// 每秒更新一次性能文本，由 Editor 的状态栏显示（不写日志）。
+		void performanceChanged(const QString& stats);
+
 	private slots:
 		void createEngineAndSetup();
 

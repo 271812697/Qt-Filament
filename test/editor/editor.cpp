@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QLabel>
 #include <QMenuBar>
 #include <QKeySequence>
 #include <QStatusBar>
@@ -34,6 +35,10 @@ namespace MOON {
 			icon.addFile(QString::fromUtf8(":/widgets/icons/awesomeface.png"), QSize(), QIcon::Normal, QIcon::Off);
 			self->setWindowIcon(icon);
 			self->statusBar();   // 创建状态栏，菜单项悬浮提示（statusTip）显示在这里
+			mPerformanceLabel = new QLabel(self);
+			mPerformanceLabel->setObjectName(QStringLiteral("PerformanceStats"));
+			mPerformanceLabel->setStyleSheet(QStringLiteral("color:#cfd3d8; padding:0 8px;"));
+			self->statusBar()->addPermanentWidget(mPerformanceLabel);
 
 			// 中央区只保留材质预览；Material 停靠面板内部再放材质参数与 Shader。
 			auto centralwidget = new QWidget(self);
@@ -45,6 +50,15 @@ namespace MOON {
 			middlePanel->setSizePolicy(sizePolicy);
 			centralwidget_layout->addWidget(middlePanel);
 			centralwidget_layout->setContentsMargins(0, 0, 0, 0);
+
+			if (auto* viewer = middlePanel->currentViewerWidget()) {
+				connect(viewer, &ViewerWidget::performanceChanged, self,
+					[this](const QString& stats) {
+						if (mPerformanceLabel) {
+							mPerformanceLabel->setText(stats);
+						}
+					});
+			}
 
 			// 材质预览应用不再需要场景树；左侧保留渲染设置，右侧是材质参数。
 			auto settingPanel = new SettingPanel(self);
@@ -173,6 +187,7 @@ namespace MOON {
 	private:
 		Editor* self = nullptr;
 		MulViewPanel* middlePanel = nullptr;
+		QLabel* mPerformanceLabel = nullptr;
 		QMenuBar* mMenubar;
 		QMenu* menu_File;
 		QMenu* menu_Material;

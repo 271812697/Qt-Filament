@@ -377,11 +377,8 @@ namespace {
 			filament::math::mat4f::translation(-center);
 
 		auto& tcm = engine->getTransformManager();
-		constexpr size_t PROGRESS_STEP = 4096;
-		size_t built = 0;
 		for (size_t i = beginIndex; i < meshCount; i++) {
 			auto& m = g_domainMeshes[i];
-			built++;
 
 			// 每个 mesh 一个材质实例 + 独立颜色（黄金角调色板，全局序号避免撞色）
 			filament::MaterialInstance* mi = material->createInstance();
@@ -440,10 +437,6 @@ namespace {
 			g_domainReceiveShadows.push_back(0);  // Builder 里 receiveShadows(false)
 			g_domainCulling.push_back(1);         // Builder 里 culling(true)
 			g_domainPriority.push_back(0);
-
-			if (built % PROGRESS_STEP == 0 || i + 1 == meshCount) {
-				CORE_INFO("[Mesh] 已构建 {}/{} 个 Renderable...", built, meshCount - beginIndex);
-			}
 		}
 	}
 
@@ -492,7 +485,6 @@ namespace {
 
 		// 追加：把本文件合并结果接到全局列表尾部，然后只构建新加入的这一批
 		const size_t beginIndex = g_domainMeshes.size();
-		const size_t addedRenderables = merged.size();
 		uint64_t addedTris = 0;
 		for (const auto& m : merged) addedTris += m.indices.size() / 3;
 
@@ -503,10 +495,6 @@ namespace {
 
 		AddDomainMeshesToScene(engine, scene, material,
 			beginIndex, unionMin, unionMax, fitScale);
-		CORE_INFO("[Mesh] 已追加加载 {}: domains={} renderables(本次)={} 累计={} "
-			"(每个 Renderable 合并 {} 个 domain) triangles(本次)={}",
-			path, domainCount, addedRenderables, g_domainMeshes.size(),
-			g_domainsPerMesh, addedTris);
 		return true;
 	}
 
@@ -935,8 +923,6 @@ bool FilamentApp::loadScene(const QString& filePath) {
         return false;
     }
 
-    CORE_INFO("[Mesh] 开始加载 domain 文件: {}",
-        filePath.toLocal8Bit().constData());
     const size_t startIndex = g_domainEntities.size();
     const bool ok = LoadAndAddDomainMeshes(
         mEngine, mScene, mMaterial,

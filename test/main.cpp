@@ -22,7 +22,6 @@ int main(int argc, char* argv[])
 	if (argc > 1) {
 		const QString scenePath = QString::fromLocal8Bit(argv[1]);
 		if (QFileInfo::exists(scenePath)) {
-			CORE_INFO("pending scene: {}", scenePath.toLocal8Bit().constData());
 			MOON::FilamentApp::instance().loadScene(scenePath);
 		}
 	}
